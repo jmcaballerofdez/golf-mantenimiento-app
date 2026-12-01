@@ -474,6 +474,10 @@ function useAuthMantenimiento() {
       setCurrentUser(user);
       if (user) {
         try {
+          const r = await httpsCallable(functions, "asegurarClubClaim")();
+          if (r?.data?.cambiado) await user.getIdToken(true);
+        } catch (e) { console.warn("asegurarClubClaim:", e?.message || e); }
+        try {
           const snap = await getDoc(docUsuario(user.uid));
           setUserRole(snap.exists() ? (snap.data().role || "pendiente") : "pendiente");
           setNombreOperario(snap.exists() ? (snap.data().nombre || null) : null);
