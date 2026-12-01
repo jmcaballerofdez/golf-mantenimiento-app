@@ -1525,7 +1525,7 @@ export default function App() {
             </div>
           ))}
         </nav>
-        <AppSwitcher actual="mantenimiento" />
+        {userRole === "superadmin" && <AppSwitcher actual="mantenimiento" />}
         <div className="px-6 pb-3 flex items-center justify-between gap-2">
           <span className="text-[11px] text-white/40 truncate">{usuario.email}</span>
           <button
