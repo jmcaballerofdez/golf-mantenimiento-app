@@ -406,6 +406,25 @@ function docClub(nombre, id) {
   return doc(db, "clubes", CLUB_ID, nombre, id);
 }
 
+// Lee solo los documentos de UNA persona (campo == valor). Las reglas de seguridad
+// solo dejan leer a cada operario lo suyo; "todos" = superadmin / responsable.
+function useColeccionPersona(nombre, ordenarPor, campo, valor, todos) {
+  const [datos, setDatos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  useEffect(() => {
+    if (!todos && !valor) { setDatos([]); setCargando(false); return; }
+    const q = todos ? query(coleccionClub(nombre), orderBy(ordenarPor, "desc")) : query(coleccionClub(nombre), where(campo, "==", valor));
+    const ms = (v) => (v?.toMillis ? v.toMillis() : v ? new Date(v).getTime() : 0);
+    const unsub = onSnapshot(q, (snap) => {
+      const l = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      if (!todos) l.sort((a, b) => ms(b[ordenarPor]) - ms(a[ordenarPor]));
+      setDatos(l); setCargando(false);
+    }, (err) => { console.error(`Error leyendo ${nombre}:`, err); setCargando(false); });
+    return () => unsub();
+  }, [nombre, ordenarPor, campo, valor, todos]);
+  return { datos, cargando };
+}
+
 // ─── Firestore hook genérico ─────────────────────────────────────────
 function useColeccion(nombre, ordenarPor = "creadoEn", dir = "desc") {
   const [datos, setDatos] = useState([]);
@@ -1559,7 +1578,7 @@ export default function App() {
         </header>
         <main className="flex-1 p-4 md:p-10 max-w-6xl w-full mx-auto">
           {userRole === "superadmin" && <AvisoTareas db={db} F={MI_AGENDA_F} onIr={() => setVista("mi_tareas")} />}
-          {vista === "dashboard" && <Dashboard irA={setVista} />}
+          {vista === "dashboard" && <Dashboard irA={setVista} userRole={userRole} nombreOperario={nombreOperario} />}
           {vista === "equipo" && <Equipo />}
           {vista === "tareas" && <Tareas />}
           {vista === "registro_trabajo" && <RegistroTrabajo usuario={usuario} nombreOperario={nombreOperario} userRole={userRole} />}
@@ -1596,13 +1615,13 @@ export default function App() {
 // ═══════════════════════════════════════════════════════════════════
 // DASHBOARD
 // ═══════════════════════════════════════════════════════════════════
-function Dashboard({ irA }) {
+function Dashboard({ irA, userRole, nombreOperario }) {
   const { datos: tareas } = useColeccion("mant_tareas");
   const { datos: partes } = useColeccion("mant_partes");
   const { datos: maquinaria } = useColeccion("mant_maquinaria");
   const { datos: aplicaciones } = useColeccion("mant_aplicaciones");
   const { datos: inventario } = useColeccion("mant_inventario");
-  const { datos: ausencias } = useColeccion("mant_ausencias");
+  const { datos: ausencias } = useColeccionPersona("mant_ausencias", "creadoEn", "empleado", nombreOperario, userRole !== "jardinero");
   const { datos: zonas } = useColeccion("mant_zonas");
 
   const hoy = mtHoy();
@@ -4479,8 +4498,7 @@ function Fichajes({ userRole, nombreOperario }) {
     ? [{ id: "registro", label: "Fichar" }]
     : [
         { id: "registro", label: "Fichar" },
-        ...(userRole === "superadmin" ? [{ id: "informes", label: "Informes" }] : []),
-        { id: "corregir", label: "Corregir" },
+        ...(userRole === "superadmin" ? [{ id: "informes", label: "Informes" }, { id: "corregir", label: "Corregir" }] : []),
       ];
 
   return (
@@ -4494,7 +4512,7 @@ function Fichajes({ userRole, nombreOperario }) {
       </Cabecera>
       {tab === "registro" && <FichajeRegistro userRole={userRole} nombreOperario={nombreOperario} />}
       {tab === "informes" && userRole === "superadmin" && <FichajeInformes />}
-      {tab === "corregir" && (
+      {tab === "corregir" && userRole === "superadmin" && (
         adminOk ? <FichajeCorreccion admin={adminOk} onSalir={() => setAdminOk(null)} /> : <AdminGate onOk={setAdminOk} />
       )}
     </div>
@@ -4572,11 +4590,13 @@ function AdminGate({ onOk }) {
 
 function FichajeRegistro({ userRole, nombreOperario }) {
   const { datos: equipo } = useColeccion("mant_equipo", "nombre", "asc");
-  const { datos: fichajes } = useColeccion("mant_fichajes", "momento", "desc");
+  // Fichajes privados: cada uno ve los suyos; solo el superadmin ve los de todos
+  const verTodos = userRole === "superadmin";
+  const { datos: fichajes } = useColeccionPersona("mant_fichajes", "momento", "empleado", nombreOperario, verTodos);
   const [pinPara, setPinPara] = useState(null); // { nombre, tipo }
 
   const hoy = fechaISO(new Date());
-  const fichajesHoy = fichajes.filter((f) => fechaISO(f.momento) === hoy && !f.anulado && !f.corregido && (userRole !== "jardinero" || f.empleado === nombreOperario));
+  const fichajesHoy = fichajes.filter((f) => fechaISO(f.momento) === hoy && !f.anulado && !f.corregido && (verTodos || f.empleado === nombreOperario));
 
   function ultimoEstado(nombre) {
     const propios = fichajesHoy.filter((f) => f.empleado === nombre);
@@ -4606,7 +4626,7 @@ function FichajeRegistro({ userRole, nombreOperario }) {
   return (
     <div>
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        {equipo.filter((m) => userRole !== "jardinero" || m.nombre === nombreOperario).map((m) => {
+        {equipo.filter((m) => verTodos || m.nombre === nombreOperario).map((m) => {
           const estado = ultimoEstado(m.nombre);
           const aviso = estado === "fuera" ? avisoDescanso(m.nombre) : null;
           return (
@@ -5489,8 +5509,8 @@ function diasLaborablesMant(desde, hasta) {
 
 // Vista del operario: pide sus ausencias y ve su saldo. El responsable las aprueba en la pantalla "Ausencias y vacaciones".
 function MisAusencias({ nombreOperario }) {
-  const { datos: todas } = useColeccion("mant_ausencias", "creadoEn", "desc");
-  const { datos: fichajes } = useColeccion("mant_fichajes", "momento", "desc");
+  const { datos: todas } = useColeccionPersona("mant_ausencias", "creadoEn", "empleado", nombreOperario, false);
+  const { datos: fichajes } = useColeccionPersona("mant_fichajes", "momento", "empleado", nombreOperario, false);
   const { config } = useConvenio();
   const anio = anioActual();
   const hoy = fechaLocalISO(new Date());
@@ -6075,7 +6095,7 @@ function PuntosQR({ usuario }) {
 
 function FicharQR({ usuario, nombreOperario, codigo }) {
   const { datos: puntos, cargando: cargandoPuntos } = useColeccion("mant_puntos_qr", "nombre", "asc");
-  const { datos: fichajes } = useColeccion("mant_fichajes", "momento", "desc");
+  const { datos: fichajes } = useColeccionPersona("mant_fichajes", "momento", "empleado", nombreOperario, false);
   const [ubicacion, setUbicacion] = useState(null);
   const [errorUbicacion, setErrorUbicacion] = useState("");
   const [guardando, setGuardando] = useState(false);
