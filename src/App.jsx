@@ -205,7 +205,7 @@ const GOLFB_APPS = [
   { id: "recepcion", nombre: "Recepción", color: "#7C2A35", url: "https://recepciongcr.golfb.es/", Icon: ClipboardCheck },
   { id: "proshop", nombre: "Proshop", color: "#2E6DA4", url: "https://proshop.golfb.es/", Icon: ShoppingCart },
   { id: "finanzas", nombre: "Finanzas", color: "#8E969E", url: "https://finanzas.golfb.es/", Icon: Wallet },
-  { id: "master", nombre: "Golf B Máster", color: "#C9A227", url: "https://golfb.es/", Icon: Home },
+  { id: "master", nombre: "Golf B Máster", color: "#C9A227", url: "https://master.golfb.es/", Icon: Home },
 ];
 function AppSwitcher({ actual }) {
   return (
@@ -4989,6 +4989,62 @@ function diasEntre(inicio, fin) {
 
 function anioActual() { return new Date().getFullYear(); }
 
+// Compara nombres sin tildes ni mayúsculas (Máster y la app pueden escribirlos distinto)
+function normNom(s) { return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim(); }
+function mismoNombre(a, b) { return !!a && !!b && normNom(a) === normNom(b); }
+
+// ─── Calendario de vacaciones y ausencias (vista mensual) ─────────────
+const COLORES_PERSONA = ["#C6A253", "#7FA36B", "#6B9AC4", "#C47B6B", "#9B7BC4", "#C4B36B", "#6BC4B0", "#C46BA0"];
+function CalendarioAusencias({ ausencias, tipoInfo, soloVacaciones = false }) {
+  const hoyD = new Date();
+  const [mes, setMes] = useState(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1));
+  const [verPendientes, setVerPendientes] = useState(true);
+  const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const lista = ausencias.filter((a) => a.fechaInicio && (a.estado === "Aprobada" || (verPendientes && a.estado === "Pendiente"))
+    && (!soloVacaciones || tipoInfo(a.tipo).descuentaVacaciones));
+  const personas = [...new Set(lista.map((a) => a.empleado))].sort((a, b) => String(a).localeCompare(String(b), "es"));
+  const color = (n) => COLORES_PERSONA[personas.indexOf(n) % COLORES_PERSONA.length];
+  const y = mes.getFullYear(), m = mes.getMonth();
+  const primero = new Date(y, m, 1); const offset = (primero.getDay() + 6) % 7;
+  const diasMes = new Date(y, m + 1, 0).getDate();
+  const celdas = [...Array(offset).fill(null), ...Array.from({ length: diasMes }, (_, i) => new Date(y, m, i + 1))];
+  const hoyIso = iso(hoyD);
+  const delDia = (d) => { const k = iso(d); return lista.filter((a) => a.fechaInicio <= k && (a.fechaFin || a.fechaInicio) >= k); };
+  return (
+    <Tarjeta className="p-4 mb-8">
+      <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <div className="flex items-center gap-2">
+          <button onClick={() => setMes(new Date(y, m - 1, 1))} className="p-1 text-stone-400"><ChevronLeft size={18} /></button>
+          <p className="font-semibold capitalize" style={{ color: BLANCO }}>{mes.toLocaleDateString("es-ES", { month: "long", year: "numeric" })}</p>
+          <button onClick={() => setMes(new Date(y, m + 1, 1))} className="p-1 text-stone-400"><ChevronRight size={18} /></button>
+          <button onClick={() => setMes(new Date(hoyD.getFullYear(), hoyD.getMonth(), 1))} className="text-xs underline ml-1" style={{ color: DORADO }}>hoy</button>
+        </div>
+        <label className="text-xs text-stone-400 flex items-center gap-1.5"><input type="checkbox" checked={verPendientes} onChange={(e) => setVerPendientes(e.target.checked)} /> Mostrar solicitudes pendientes (rayadas)</label>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-stone-500 mb-1">{["L", "M", "X", "J", "V", "S", "D"].map((d) => <div key={d}>{d}</div>)}</div>
+      <div className="grid grid-cols-7 gap-1">
+        {celdas.map((d, i) => d ? (
+          <div key={i} className="rounded-md p-1 min-h-[58px]" style={{ background: d.getDay() === 0 || d.getDay() === 6 ? "rgba(255,255,255,0.02)" : "rgba(255,255,255,0.05)", border: iso(d) === hoyIso ? "1px solid " + DORADO : "1px solid transparent" }}>
+            <div className="text-[11px] text-stone-400 text-right">{d.getDate()}</div>
+            {delDia(d).map((a) => (
+              <div key={a.id} title={a.empleado + " · " + tipoInfo(a.tipo).label + (a.estado === "Pendiente" ? " (pendiente)" : "")}
+                className="text-[10px] leading-tight rounded px-1 mb-0.5 truncate font-medium"
+                style={{ color: "#1B1B14", background: a.estado === "Pendiente" ? `repeating-linear-gradient(45deg, ${color(a.empleado)}, ${color(a.empleado)} 4px, rgba(255,255,255,0.55) 4px, rgba(255,255,255,0.55) 7px)` : color(a.empleado) }}>
+                {String(a.empleado).split(" ")[0]}{tipoInfo(a.tipo).descuentaVacaciones ? "" : " · " + tipoInfo(a.tipo).label.split(" ")[0]}
+              </div>
+            ))}
+          </div>
+        ) : <div key={i} />)}
+      </div>
+      {personas.length > 0 && (
+        <div className="flex flex-wrap gap-3 mt-3">
+          {personas.map((p) => <span key={p} className="text-xs flex items-center gap-1.5 text-stone-300"><span className="w-3 h-3 rounded-sm inline-block" style={{ background: color(p) }} />{p}</span>)}
+        </div>
+      )}
+    </Tarjeta>
+  );
+}
+
 function Ausencias() {
   const { datos: equipo } = useColeccion("mant_equipo", "nombre", "asc");
   const { datos: ausencias } = useColeccion("mant_ausencias", "creadoEn", "desc");
@@ -5044,19 +5100,19 @@ function Ausencias() {
   }
 
   // Vacaciones consumidas este año, por empleado (solo ausencias aprobadas del tipo que "descuenta vacaciones")
-  function vacacionesUsadas(nombre) {
+  function vacacionesUsadas(nombre, estado = "Aprobada") {
     return ausencias
-      .filter((a) => a.empleado === nombre && a.estado === "Aprobada" && tipoInfo(a.tipo).descuentaVacaciones)
+      .filter((a) => mismoNombre(a.empleado, nombre) && a.estado === estado && tipoInfo(a.tipo).descuentaVacaciones)
       .filter((a) => new Date(a.fechaInicio).getFullYear() === anio)
-      .reduce((s, a) => s + (a.dias || 0), 0);
+      .reduce((s, a) => s + Number(a.dias || 0), 0);
   }
 
   // Horas trabajadas este año, por empleado (a partir de los fichajes reales)
   function horasAnioEmpleado(nombre) {
-    const fichajesEmpleado = fichajes.filter((f) => f.empleado === nombre && f.momento?.toDate?.().getFullYear() === anio && !f.anulado && !f.corregido);
+    const fichajesEmpleado = fichajes.filter((f) => mismoNombre(f.empleado, nombre) && f.momento?.toDate?.().getFullYear() === anio && !f.anulado && !f.corregido);
     const jornadas = calcularJornadas(fichajesEmpleado);
     const fich = jornadas.reduce((s, j) => s + j.horas, 0);
-    const aus = ausencias.filter((a) => a.empleado === nombre && a.estado === "Aprobada" && new Date(a.fechaInicio).getFullYear() === anio).reduce((s, a) => s + horasAusenciaMant(a, config), 0);
+    const aus = ausencias.filter((a) => mismoNombre(a.empleado, nombre) && a.estado === "Aprobada" && new Date(a.fechaInicio).getFullYear() === anio).reduce((s, a) => s + horasAusenciaMant(a, config), 0);
     return fich + aus;
   }
 
@@ -5090,6 +5146,7 @@ function Ausencias() {
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
         {personasBalance.map((m) => {
           const usadas = vacacionesUsadas(m.nombre);
+          const pedidas = vacacionesUsadas(m.nombre, "Pendiente");
           const totalVac = m.totVac;
           const horas = horasAnioEmpleado(m.nombre);
           const totalHoras = m.totHoras;
@@ -5106,6 +5163,7 @@ function Ausencias() {
                   <span className="text-stone-500">Vacaciones {anio}</span>
                   <span className="text-stone-500">{usadas} / {totalVac} días</span>
                 </div>
+                <p className="text-xs mb-1" style={{ color: BLANCO }}>Le quedan <b style={{ color: DORADO }}>{Math.max(0, totalVac - usadas)}</b> días{pedidas > 0 && <span className="text-stone-400"> · {pedidas} pedidos pendientes de aprobar (quedarían {Math.max(0, totalVac - usadas - pedidas)})</span>}</p>
                 <div className="h-1.5 rounded-full bg-stone-100 overflow-hidden">
                   <div className="h-full rounded-full" style={{ width: `${Math.min(100, (usadas / (totalVac || 1)) * 100)}%`, background: DORADO }} />
                 </div>
@@ -5124,6 +5182,9 @@ function Ausencias() {
         })}
         {personasBalance.length === 0 && <p className="text-sm text-stone-400">{usaMaster ? 'No hay trabajadores activos del departamento Mantenimiento en Máster → Personal.' : 'Añade primero personas en "Equipo".'}</p>}
       </div>
+
+      <p className="text-xs uppercase tracking-wide mb-2" style={{ color: DORADO }}>Calendario de vacaciones y ausencias</p>
+      <CalendarioAusencias ausencias={ausencias.filter((a) => a.estado !== "Rechazada")} tipoInfo={tipoInfo} />
 
       {/* Listado de solicitudes */}
       <div className="flex gap-2 mb-4">
@@ -5521,6 +5582,7 @@ function MisAusencias({ nombreOperario }) {
   const aprobadas = mias.filter((a) => a.estado === "Aprobada");
   const info = (id) => config.tiposAusencia.find((t) => t.id === id) || { label: id };
   const vacUsadas = aprobadas.filter((a) => info(a.tipo).descuentaVacaciones).reduce((s, a) => s + Number(a.dias || 0), 0);
+  const vacPedidas = mias.filter((a) => a.estado === "Pendiente" && info(a.tipo).descuentaVacaciones).reduce((s, a) => s + Number(a.dias || 0), 0);
   const asuUsados = aprobadas.filter((a) => a.tipo === "libre").reduce((s, a) => s + Number(a.dias || 0), 0);
   const medHoras = aprobadas.filter((a) => a.tipo === "asistencia").reduce((s, a) => s + Number(a.horas || 0), 0);
   const horasAus = aprobadas.reduce((s, a) => s + horasAusenciaMant(a, config), 0);
@@ -5560,6 +5622,8 @@ function MisAusencias({ nombreOperario }) {
         </div>
         <p className="text-xs text-stone-500">Horas {anio}: <b>{horasFich.toFixed(1)} h</b> fichadas + <b>{horasAus.toFixed(1)} h</b> de ausencias aprobadas = <b>{(horasFich + horasAus).toFixed(1)} h</b> de {config.horasAnuales} h.</p>
       </Tarjeta>
+      <p className="text-sm mb-4 max-w-xl" style={{ color: BLANCO }}>Te quedan <b style={{ color: DORADO }}>{Math.max(0, config.diasVacaciones - vacUsadas)}</b> días de vacaciones{vacPedidas > 0 && <span className="text-stone-400"> · {vacPedidas} pedidos pendientes de aprobar</span>}.</p>
+      <div className="max-w-3xl"><CalendarioAusencias ausencias={todas.filter((a) => a.estado !== "Rechazada")} tipoInfo={info} /></div>
       <div className="space-y-3 max-w-xl">
         {mias.length === 0 && <p className="text-sm text-stone-400">Todavía no has pedido nada en {anio}.</p>}
         {mias.map((a) => (
