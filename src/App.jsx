@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { MiJornadaVista } from "./miJornada.jsx";
 import { initializeApp, deleteApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import {
@@ -1433,6 +1434,7 @@ export default function App() {
       { id: "mis_documentos", label: "Mis documentos", Icon: Lock },
       ...(userRole === "superadmin" ? [{ id: "mi_agenda", label: "Mi agenda", Icon: Calendar }] : []),
       ...(userRole === "superadmin" ? [{ id: "mi_tareas", label: "Mis tareas", Icon: ClipboardCheck }] : []),
+      ...(userRole === "superadmin" ? [{ id: "mi_jornada", label: "Mi jornada", Icon: Clock }] : []),
       ...(userRole === "superadmin" ? [{ id: "diario", label: "Diario", Icon: BookOpen }] : []),
     ]},
     { label: "Operativa", items: [
@@ -1473,7 +1475,7 @@ export default function App() {
   })).filter((grupo) => grupo.items.length > 0);
 
   const TITULOS = {
-    mi_agenda: "Mi agenda", mi_tareas: "Mis tareas", diario: "Diario",
+    mi_agenda: "Mi agenda", mi_tareas: "Mis tareas", mi_jornada: "Mi jornada", diario: "Diario",
     dashboard: "Panel", equipo: "Equipo", tareas: "Tareas de campo",
     partes: "Partes de incidencia", aplicaciones: "Aplicaciones",
     maquinaria: "Maquinaria", inventario: "Inventario", zonas: "Zonas del campo", recursos: "Biblioteca", pizarra: "Pizarra TV", costes: "Costes y presupuesto", tipos_tarea: "Tipos de tarea", registro_trabajo: "Registro de trabajo", planificacion: "Planificacion", carga_trabajo: "Carga de trabajo", fichajes: "Fichajes", ausencias: "Ausencias y vacaciones", caudalimetro: "Caudalimetro", mi_cuenta: "Mi cuenta", puntos_qr: "Puntos QR", mis_documentos: "Mis documentos", documentos_admin: "Documentos de empleados", informe_horas: "Informe de horas", necesidades: "Necesidades", parte_diario: "Parte del día",
@@ -1604,6 +1606,7 @@ export default function App() {
           {vista === "informe_horas" && userRole === "superadmin" && <InformeHorasMant />}
           {vista === "mi_agenda" && userRole === "superadmin" && <MiAgendaVista db={db} F={MI_AGENDA_F} />}
           {vista === "mi_tareas" && userRole === "superadmin" && <MisTareasVista db={db} F={MI_AGENDA_F} />}
+          {vista === "mi_jornada" && userRole === "superadmin" && <MiJornadaVista db={db} app="Mantenimiento" />}
           {vista === "diario" && userRole === "superadmin" && <DiarioVista db={db} F={MI_AGENDA_F} area="Mantenimiento" />}
           {vista === "ausencias" && (userRole === "jardinero" ? <MisAusencias nombreOperario={nombreOperario} /> : <Ausencias />)}
         </main>
